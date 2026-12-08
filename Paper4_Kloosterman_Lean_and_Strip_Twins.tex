@@ -1,0 +1,165 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[hidelinks]{hyperref}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\C}{\mathbb{C}}
+
+\title{\textbf{Formally Verified Kloosterman Moments in Lean~4, Four-Level Clement Quantization, and Provable Twin Primes on Base-$10$ Strips $k\cdot 10^N \pm 1$}}
+
+\author{Leonardo Arzeno}
+\date{November 30, 2026 (revised December 2, 2026)}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+We present two verified computational and formal results in elementary and analytic number theory. First, we report machine-checked Lean~4 formalizations (against Mathlib~v4.32) of the exact first and second moments of Kloosterman sums over $(\Z/p\Z)^\times$---namely $\sum_{b \in (\Z/p\Z)^\times} K(1, b; p) = 1$ and $\sum_{b \in (\Z/p\Z)^\times} K(1, b; p)^2 = p^2 - p - 1$ (currently absent from Mathlib)---together with the Gauss sum modulus $\|\sum_x e_p(x^2)\| = \sqrt{p}$, Clement's twin-prime criterion, and the exact cyclotomic uniqueness of $\Phi_1, \Phi_2$ as the only linear cyclotomic polynomials. We also record the exact four-level quantization of Clement's residue modulo $n(n+2)$, which identifies which leg of Wilson's congruence fails. Second, we report a large-scale verified census of twin primes on base-$10$ strips $k\cdot 10^N \pm 1$ (``appending nines and adding $2$''), yielding over $34{,}000$ completely proven twin-prime pairs---including the $4{,}049$-digit proven pair $20568 \cdot 10^{4044} \pm 1$ (to our knowledge the second largest known of the strict form $k\cdot 10^N \pm 1$; certified by PFGW BLS $N\pm 1$ and independent PARI/GP Pocklington checks). We compare the measured shield enhancement with its predicted values across all seven prime shields $q \in \{7, 11, 13, 17, 19, 23, 29\}$ on the $136{,}080$ digit permutations of $29\#$, and resolve the small-$N$ phase redistribution of the prime-seeded family $k = p + 1$ via a phase-exact Poisson--binomial model.
+\end{abstract}
+
+\noindent\textbf{Keywords:} Kloosterman sums, Lean~4 formalization, Clement's theorem, twin primes, base-$10$ strips, Pocklington primality proving, shield law.
+
+\noindent\textbf{MSC 2020:} 11L05, 11A41, 11Y11, 68V20.
+
+\section{Introduction}
+
+This paper documents two self-contained, independently verified contributions from the Eratosthenes experimental bench (July 2026):
+\begin{enumerate}
+    \item A Lean~4 formalization (\texttt{leo\_hoje.lean}, \texttt{grade\_mod4.lean}, \texttt{leo\_psi\_ruler.lean}) establishing exact Kloosterman moment identities over prime moduli (not yet in Mathlib), Gauss sum norm evaluation, Clement's criterion, and elementary modular obstructions, complemented by the exact four-level quantization of Clement's residue.
+    \item A systematic, fully certified computational study of twin primes on base-$10$ strips $k\cdot 10^N \pm 1$, combining phase teleportation (avoiding explicit big-integer construction during sieving), automatic $N \pm 1$ Pocklington/BLS certification, an empirical test of the shield enhancement across $136{,}080$ permutations of $29\#$, and the discovery and proof of the $4{,}049$-digit twin pair $20568 \cdot 10^{4044} \pm 1$.
+\end{enumerate}
+
+\section{Formally Verified Kloosterman Moments and Four-Level Clement Quantization}
+
+For an odd prime $p$ and $a, b \in \Z/p\Z$, let $e_p(x) = e^{2\pi i x / p}$ and define the Kloosterman sum
+\[
+K(a, b; p) = \sum_{x \in (\Z/p\Z)^\times} e_p\!\left(ax + b x^{-1}\right).
+\]
+In \texttt{leo\_hoje.lean} (compiled cleanly against Mathlib~v4.32.0, exit code~$0$), the following identities are proved without \texttt{sorry}:
+
+\begin{theorem}[Verified Kloosterman Moments and Associated Identities; \texttt{leo\_hoje.lean}]\label{thm:kloo}
+For every prime $p$:
+\begin{enumerate}
+    \item (\texttt{kloosterman\_moment\_one}) $\displaystyle \sum_{b \in (\Z/p\Z)^\times} K(1, b; p) = 1$ (for $p$ odd).
+    \item (\texttt{kloosterman\_moment\_two}) $\displaystyle \sum_{b \in (\Z/p\Z)^\times} K(1, b; p)^2 = p^2 - p - 1$, hence the root-mean-square magnitude over the $p - 1$ units is $\mathrm{RMS}(K) = \sqrt{p - 1/(p-1)} \sim \sqrt{p}$. (Over all $b \in \Z/p\Z$ the two sums are $0$ and $p^2 - p$, since $K(1, 0; p) = -1$.)
+    \item (\texttt{gauss\_abs}) For every odd prime $p$, $\left\|\sum_{x \in \Z/p\Z} e_p(x^2)\right\| = \sqrt{p}$.
+    \item (\texttt{only\_phi1\_phi2\_linear}) $\Phi_1(X) = X - 1$ and $\Phi_2(X) = X + 1$ are the unique cyclotomic polynomials of degree~$1$, reflecting that twin pairs $(M-1, M+1)$ are the only rational linear factorization of $M^n - 1$.
+    \item (\texttt{clement}) For odd $n > 2$, $(n, n+2)$ is a twin-prime pair if and only if
+    \[
+    n(n+2) \mid 4\bigl((n-1)! + 1\bigr) + n.
+    \]
+\end{enumerate}
+\end{theorem}
+
+\begin{remark}
+Two deep external theorems in \texttt{leo\_hoje.lean} are declared as cited \texttt{sorry} placeholders (Weil's bound $|K(a,b;p)| \le 2\sqrt{p}$ and Friedlander--Iwaniec), while all five statements in Theorem~\ref{thm:kloo} are completely proved from Mathlib primitives. Weil's bound has since been proved without \texttt{sorry} in a separate file (\texttt{WeilPorta.lean}, theorem \texttt{weil\_bound\_kloosterman}, by the Stepanov--Bombieri method); Friedlander--Iwaniec remains a cited placeholder.
+\end{remark}
+
+\begin{proposition}[Four-Level Quantization of Clement's Residue]\label{prop:clement4}
+For every odd integer $n \ge 5$, let $r(n) = \bigl(4((n-1)! + 1) + n\bigr) \bmod n(n+2)$. Then $r(n)$ takes exactly four possible values according to the primality of the pair $(n, n+2)$:
+\[
+r(n) = \begin{cases}
+0 & \text{if } n \text{ prime and } n+2 \text{ prime}, \\
+n(n+1) & \text{if } n \text{ prime and } n+2 \text{ composite}, \\
+2(n+2) & \text{if } n \text{ composite and } n+2 \text{ prime}, \\
+n + 4 & \text{if } n \text{ composite and } n+2 \text{ composite}.
+\end{cases}
+\]
+\end{proposition}
+
+\begin{proof}
+For any odd composite $m \ge 9$, $(m-1)! \equiv 0 \pmod{m}$; for any prime $p$, $(p-1)! \equiv -1 \pmod{p}$ by Wilson's theorem (and $(p-3)! \equiv \frac{p-1}{2} \pmod{p}$ when $p = n+2$). Applying the Chinese Remainder Theorem to $\gcd(n, n+2) = 1$ across the four primality cases yields the four residues directly.
+\end{proof}
+
+Proposition~\ref{prop:clement4} was independently validated on a sample of $238$ odd controls in $5 \le n \le 9000$ ($238/238$ exact matches). Note also that Stirling's asymptotic series cannot evaluate Clement's congruence beyond $n < e^{2\pi+1} \approx 1456$, confirming that Clement's criterion is strictly arithmetic.
+
+\section{Provable Twin Primes on Base-$10$ Strips $k\cdot 10^N \pm 1$}
+
+Consider the one-parameter strip family $m(k, N) = k \cdot 10^N$ with twin candidates $(m - 1, m + 1)$.
+
+\subsection{Mod-$3$ Gate, Phase Teleportation, and Automatic Certification}
+Since $10 \equiv 1 \pmod{3}$, we have $k\cdot 10^N \equiv k \pmod{3}$ for every $N \ge 1$. Hence $(k\cdot 10^N - 1, k\cdot 10^N + 1)$ can be twin prime only if $3 \mid k$ (equivalently, the decimal digit sum of $k$ is divisible by~$3$). For any fixed $k$ with $3 \mid k$, the sum $\sum_{N \ge 1} \ln^{-2}(k\cdot 10^N)$ converges, so each vertical strip $k$ is expected to contain only finitely many twin primes (a $1/N^2$ desert), with the median first hit occurring at $N = 5$.
+
+Two computational mechanisms make deep strips tractable:
+\begin{itemize}
+    \item \textbf{Phase teleportation:} The residue $(k\cdot 10^N \pm 1) \bmod q$ is computed directly via modular exponentiation $10^N \bmod q$, avoiding explicit multi-thousand-digit arithmetic during crystal sieving.
+    \item \textbf{Self-certification:} For any candidate $m = k\cdot 10^N$, the factorization of $b - 1 = k\cdot 10^N = k\cdot 2^N \cdot 5^N$ and $a + 1 = k\cdot 10^N$ is $100\%$ known whenever $k$ is factored. Thus classical Pocklington $N-1$ and Brillhart--Lehmer--Selfridge (BLS) $N\pm 1$ tests certify primality in milliseconds even at thousands of digits (e.g., $27\text{ ms}$ for the $997$-digit $+1$ leg vs.\ $294.6\text{ s}$ for APR-CL).
+\end{itemize}
+
+\subsection{Verified Census and the $4{,}049$-Digit Twin Pair}
+
+Table~\ref{tab:census} summarizes the four major fully proven campaigns executed with MATLAB/PARI-GP/OpenPFGW (zero BPSW false positives across all $34{,}974+$ proven pairs).
+
+\begin{table}[h]
+\centering\small
+\caption{Summary of fully proven twin-prime campaigns on base-$10$ strips $k\cdot 10^N \pm 1$.}
+\label{tab:census}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Campaign & Domain & Proven & $E[T]$ & Largest proven pair \\
+\midrule
+Rectangle ($k = p+1$) & $39{,}266 \times N \le 300$ & $17{,}748$ & $17{,}694$ & $373200\cdot 10^{299}\pm 1$ ($305$ d.) \\
+$29\#$ permutations & $136{,}080 \times N \le 10$ & $16{,}773$ & $16{,}960$ & $9334669260\cdot 10^N\pm 1$ ($4$ hits) \\
+Farm $6006 \mid k$ & $692 \times N \le 1000$ & $453$ & $477.5$ & $10612602\cdot 10^{989}\pm 1$ ($997$ d.) \\
+Deep band & $33{,}039$ tests & $1$ & --- & $20568\cdot 10^{4044}\pm 1$ ($4{,}049$ d.) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The $4{,}049$-digit pair $20568 \cdot 10^{4044} \pm 1$ was completely proved by OpenPFGW BLS $N\pm 1$ ($0.44\text{ s}$ / $0.34\text{ s}$, $100\%$ factored part) and independently confirmed on the $+1$ leg via PARI/GP Pocklington. Our search of the PrimePages (\texttt{t5k}) database (to be rechecked against its current state) places it above Dubner's 1993 pair $1692923232 \cdot 10^{4020} \pm 1$ ($4{,}030$ digits) as the second largest known twin pair of the strict form $k\cdot 10^N \pm 1$ (behind DUrso's 2011 record $5558745\cdot 10^{33334}\pm 1$, $33{,}341$ digits).
+
+\subsection{The Shield Law and Family Phase Redistribution}
+
+Across the $136{,}080$ valid digit permutations of $29\# = 6469693230$ (all of which pass the mod-$3$ gate since their digit sum is $48$), permuting digits redistributes prime divisors $q \in \{7, 11, 13, 17, 19, 23, 29\}$. The measured yield ratio $[q \mid k] / [q \nmid k]$ agrees with the predicted ratio within $4\%$ for all seven primes (Table~\ref{tab:shields}; no error bars computed). For this ratio the naive Hardy--Littlewood local factor is $(q-1)/(q-3)$: if $q \nmid 10k$, the residue $k\cdot 10^N \bmod q$ is nonzero and the pair survives $q$ unless it is $\pm 1$, whereas $q \mid k$ guarantees survival. (The factor $q/(q-2)$ compares $[q \mid k]$ with all $k$, not with $[q \nmid k]$.)
+
+\begin{table}[h]
+\centering
+\caption{Measured vs.\ predicted shield enhancement $[q \mid k]/[q \nmid k]$ across $136{,}080$ permutations of $29\#$.}
+\label{tab:shields}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+Prime shield $q$ & $7$ & $11$ & $13$ & $17$ & $19$ & $23$ & $29$ \\
+\midrule
+Measured ratio & $1.511$ & $1.203$ & $1.189$ & $1.121$ & $1.144$ & $1.046$ & $1.148$ \\
+Predicted ratio & $1.484$ & $1.242$ & $1.180$ & $1.163$ & $1.132$ & $1.080$ & $1.127$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Finally, in the prime-seeded rectangle $k = p + 1$ ($p \le 10^6$), a naive orbit-averaged expectation overestimates the yield at small $N$ by $4.7\%$ ($6\sigma$). A controlled comparison against generic $3 \mid k$ at $N = 1$ ($T/\lambda = 1.040$ control vs.\ $0.836$ for $k = p + 1$, $-8.6\sigma$) proves this is a genuine arithmetic effect: primality of $p = k - 1$ forces $k \not\equiv 1 \pmod{q}$ for every small prime $q$, redistributing the elimination phases in $N \le 12$. Replacing the phase-averaged model with a phase-exact survival count combined with the exact Mertens tail and Poisson--binomial variance ($\mathrm{Var}/\mathrm{Mean} = 0.59$) restores full agreement across the entire count distribution ($T = 17{,}748$ vs.\ $E = 17{,}694$, $0.4\sigma$; columns with $\ge 5$ twins: $8$ measured vs.\ $8.0$ predicted).
+
+\begin{thebibliography}{9}
+
+\bibitem{Clement1949}
+P.~A.~Clement, \emph{Congruences for sets of primes}, Amer.\ Math.\ Monthly \textbf{56} (1949), 23--25.
+
+\bibitem{BLS1975}
+J.~Brillhart, D.~H.~Lehmer, and J.~L.~Selfridge, \emph{New primality criteria and factorizations of $2^m \pm 1$}, Math.\ Comp.\ \textbf{29} (1975), 620--647.
+
+\bibitem{Weil1948}
+A.~Weil, \emph{On some exponential sums}, Proc.\ Natl.\ Acad.\ Sci.\ USA \textbf{34} (1948), 204--207.
+
+\bibitem{HardyLittlewood1923}
+G.~H.~Hardy and J.~E.~Littlewood, \emph{Some problems of `Partitio numerorum'; III: On the expression of a number as a sum of primes}, Acta Math.\ \textbf{44} (1923), 1--70.
+
+\end{thebibliography}
+
+\end{document}
